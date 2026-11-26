@@ -1,9 +1,10 @@
 export const brand = {
   name: "La Casa Store",
   appName: "La Casa Store — Catálogos Digitais",
-  tagline: "Crie catálogos digitais por link em minutos.",
-  defaultColor: "#1f9d55",
-  colorOptions: ["#1f9d55", "#0f172a", "#c2410c", "#be185d", "#2563eb", "#b45309"],
+  platform: "Catálogos Digitais",
+  tagline: "Casa, cozinha e decoração selecionadas com cuidado.",
+  defaultColor: "#141414",
+  colorOptions: ["#141414", "#3a3a3d", "#c9a96a", "#8a6d3b", "#f2f0eb", "#1f4d3a"],
 };
 
 export const formatPrice = (v: number) =>
