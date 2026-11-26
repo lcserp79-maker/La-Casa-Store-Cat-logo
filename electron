@@ -1,0 +1,39 @@
+const { app, BrowserWindow } = require('electron');
+const path = require('path');
+
+let mainWindow;
+
+function createWindow() {
+  mainWindow = new BrowserWindow({
+    width: 1280,
+    height: 800,
+    title: 'La Casa Store — Catálogos Digitais',
+    icon: path.join(__dirname, '../public/favicon.png'),
+    webPreferences: {
+      nodeIntegration: false,
+      contextIsolation: true,
+    },
+  });
+
+  // Remove a barra de menu padrão do Windows para dar aparência de app nativo
+  mainWindow.setMenuBarVisibility(false);
+
+  // Em produção, carrega o build gerado; em desenvolvimento, conecta no servidor local
+  if (app.isPackaged) {
+    mainWindow.loadFile(path.join(__dirname, '../.output/public/index.html'));
+  } else {
+    mainWindow.loadURL('http://localhost:3000');
+  }
+}
+
+app.whenReady().then(() => {
+  createWindow();
+
+  app.on('activate', () => {
+    if (BrowserWindow.getAllWindows().length === 0) createWindow();
+  });
+});
+
+app.on('window-all-closed', () => {
+  if (process.platform !== 'darwin') app.quit();
+});
