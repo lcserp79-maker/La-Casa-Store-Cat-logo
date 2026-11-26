@@ -1,18 +1,33 @@
-import type { HTMLAttributes, ReactNode } from "react";
-import { cn } from "@/lib/utils";
+import type { HTMLAttributes } from "react";
 
-export function Card({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
-  return <div className={cn("rounded-2xl border bg-card p-6 shadow-card animate-fade-up", className)} {...props} />;
+interface CardProps extends HTMLAttributes<HTMLDivElement> {
+  toneBorder?: "default" | "green" | "cyan" | "gold" | "red";
+  glow?: boolean;
 }
 
-export function CardHeader({ title, description, action }: { title: string; description?: string; action?: ReactNode }) {
+const borderTones = {
+  default: "border-[#1F3529]",
+  green: "border-[#00C875]/40",
+  cyan: "border-[#00B8C8]/40",
+  gold: "border-[#D69A00]/40",
+  red: "border-[#C91F45]/40",
+};
+
+export function Card({
+  toneBorder = "default",
+  glow = false,
+  className = "",
+  children,
+  ...rest
+}: CardProps) {
   return (
-    <div className="mb-5 flex items-start justify-between gap-4">
-      <div>
-        <h2 className="font-display text-base font-semibold">{title}</h2>
-        {description && <p className="mt-1 text-sm text-muted-foreground">{description}</p>}
-      </div>
-      {action}
+    <div
+      className={`rounded-2xl border bg-[#151D19] p-5 text-white shadow-card transition-all duration-200 ${
+        borderTones[toneBorder]
+      } ${glow ? "shadow-glow" : ""} ${className}`}
+      {...rest}
+    >
+      {children}
     </div>
   );
 }

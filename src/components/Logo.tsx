@@ -1,16 +1,19 @@
-import logo from "@/assets/logo.png";
-import { brand } from "@/config/brand";
+import { Sparkles } from "lucide-react";
 
-export function Logo({ size = 40, showText = true }: { size?: number; showText?: boolean }) {
+export function Logo({ className = "" }: { className?: string }) {
   return (
-    <div className="flex items-center gap-3">
-      <img src={logo} alt={brand.name} width={size} height={size} className="rounded-xl" />
-      {showText && (
-        <div className="leading-tight">
-          <p className="font-display text-sm font-semibold">{brand.name}</p>
-          <p className="text-xs text-muted-foreground">Catálogo Digital</p>
-        </div>
-      )}
+    <div className={`flex items-center gap-2.5 ${className}`}>
+      <div className="grid h-8 w-8 place-items-center rounded-xl border border-[#00C875]/40 bg-[#002619] text-[#00C875] shadow-glow">
+        <Sparkles size={16} />
+      </div>
+      <div>
+        <span className="font-display text-sm font-black tracking-tight text-white">
+          LA CASA <span className="text-[#00C875]">STORE</span>
+        </span>
+        <span className="block text-[9px] font-bold tracking-widest uppercase text-[#94A3B8]">
+          Catálogos Digitais
+        </span>
+      </div>
     </div>
   );
 }
