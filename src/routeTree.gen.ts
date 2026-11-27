@@ -11,6 +11,8 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AdminRouteImport } from './routes/admin'
+import { Route as CatalogosRouteImport } from './routes/catalogos'
+import { Route as CategoriasRouteImport } from './routes/categorias'
 import { Route as ConfiguracaoRouteImport } from './routes/configuracao'
 import { Route as ProdutosRouteImport } from './routes/produtos'
 import { Route as LojaSlugRouteImport } from './routes/loja.$slug'
@@ -23,6 +25,16 @@ const IndexRoute = IndexRouteImport.update({
 const AdminRoute = AdminRouteImport.update({
   id: '/admin',
   path: '/admin',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CatalogosRoute = CatalogosRouteImport.update({
+  id: '/catalogos',
+  path: '/catalogos',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CategoriasRoute = CategoriasRouteImport.update({
+  id: '/categorias',
+  path: '/categorias',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ConfiguracaoRoute = ConfiguracaoRouteImport.update({
@@ -44,6 +56,8 @@ const LojaSlugRoute = LojaSlugRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/admin': typeof AdminRoute
+  '/catalogos': typeof CatalogosRoute
+  '/categorias': typeof CategoriasRoute
   '/configuracao': typeof ConfiguracaoRoute
   '/produtos': typeof ProdutosRoute
   '/loja/$slug': typeof LojaSlugRoute
@@ -51,6 +65,8 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/admin': typeof AdminRoute
+  '/catalogos': typeof CatalogosRoute
+  '/categorias': typeof CategoriasRoute
   '/configuracao': typeof ConfiguracaoRoute
   '/produtos': typeof ProdutosRoute
   '/loja/$slug': typeof LojaSlugRoute
@@ -59,22 +75,47 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/admin': typeof AdminRoute
+  '/catalogos': typeof CatalogosRoute
+  '/categorias': typeof CategoriasRoute
   '/configuracao': typeof ConfiguracaoRoute
   '/produtos': typeof ProdutosRoute
   '/loja/$slug': typeof LojaSlugRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/admin' | '/configuracao' | '/produtos' | '/loja/$slug'
+  fullPaths:
+    | '/'
+    | '/admin'
+    | '/catalogos'
+    | '/categorias'
+    | '/configuracao'
+    | '/produtos'
+    | '/loja/$slug'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/admin' | '/configuracao' | '/produtos' | '/loja/$slug'
+  to:
+    | '/'
+    | '/admin'
+    | '/catalogos'
+    | '/categorias'
+    | '/configuracao'
+    | '/produtos'
+    | '/loja/$slug'
   id:
-    '__root__' | '/' | '/admin' | '/configuracao' | '/produtos' | '/loja/$slug'
+    | '__root__'
+    | '/'
+    | '/admin'
+    | '/catalogos'
+    | '/categorias'
+    | '/configuracao'
+    | '/produtos'
+    | '/loja/$slug'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AdminRoute: typeof AdminRoute
+  CatalogosRoute: typeof CatalogosRoute
+  CategoriasRoute: typeof CategoriasRoute
   ConfiguracaoRoute: typeof ConfiguracaoRoute
   ProdutosRoute: typeof ProdutosRoute
   LojaSlugRoute: typeof LojaSlugRoute
@@ -94,6 +135,20 @@ declare module '@tanstack/react-router' {
       path: '/admin'
       fullPath: '/admin'
       preLoaderRoute: typeof AdminRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/catalogos': {
+      id: '/catalogos'
+      path: '/catalogos'
+      fullPath: '/catalogos'
+      preLoaderRoute: typeof CatalogosRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/categorias': {
+      id: '/categorias'
+      path: '/categorias'
+      fullPath: '/categorias'
+      preLoaderRoute: typeof CategoriasRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/configuracao': {
@@ -123,6 +178,8 @@ declare module '@tanstack/react-router' {
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AdminRoute: AdminRoute,
+  CatalogosRoute: CatalogosRoute,
+  CategoriasRoute: CategoriasRoute,
   ConfiguracaoRoute: ConfiguracaoRoute,
   ProdutosRoute: ProdutosRoute,
   LojaSlugRoute: LojaSlugRoute,
