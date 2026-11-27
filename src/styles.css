@@ -1,0 +1,66 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --bg-main: #020906;
+    --bg-surface: #002619;
+    --bg-card: #151D19;
+    --accent-emerald: #00C875;
+    --accent-cyan: #00B8C8;
+    --accent-gold: #D69A00;
+    --accent-red: #C91F45;
+    --text-primary: #FFFFFF;
+    --text-muted: #94A3B8;
+    --border-subtle: #1F3529;
+  }
+
+  body {
+    background-color: var(--bg-main);
+    color: var(--text-primary);
+    font-family: "Manrope", system-ui, -apple-system, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  h1, h2, h3, h4, h5, h6 {
+    font-family: "Sora", sans-serif;
+  }
+}
+
+.shadow-glow {
+  box-shadow: 0 0 20px -3px rgba(0, 200, 117, 0.35);
+}
+
+.shadow-glow-cyan {
+  box-shadow: 0 0 20px -3px rgba(0, 184, 200, 0.35);
+}
+
+.shadow-glow-gold {
+  box-shadow: 0 0 20px -3px rgba(214, 154, 0, 0.35);
+}
+
+.shadow-glow-red {
+  box-shadow: 0 0 20px -3px rgba(201, 31, 69, 0.35);
+}
+
+.shadow-card {
+  box-shadow: 0 10px 30px -10px rgba(0, 0, 0, 0.6);
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: #020906;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #1F3529;
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #00C875;
+}
