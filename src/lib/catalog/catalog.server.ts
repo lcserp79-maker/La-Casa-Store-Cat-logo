@@ -1,7 +1,10 @@
+// Server-only helpers for the catalog. Load with `await import()` inside server function handlers.
 import { createClient } from "@supabase/supabase-js";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import type { Database } from "@/integrations/supabase/types";
 import { DEFAULT_ADMIN_PIN, type Product, type StoreConfig } from "./types";
+
+type ProductRow = Database["public"]["Tables"]["products"]["Row"];
 
 const MAX_ATTEMPTS = 5;
 const LOCK_MINUTES = 5;
@@ -14,8 +17,8 @@ export class AdminAuthError extends Error {
 }
 
 export function publicClient() {
-  const key = process.env["SUPABASE_PUBLISHABLE_KEY"] || process.env["VITE_SUPABASE_ANON_KEY"] || "";
-  const url = process.env["SUPABASE_URL"] || process.env["VITE_SUPABASE_URL"] || "";
+  const key = process.env["SUPABASE_PUBLISHABLE_KEY"] ?? process.env["VITE_SUPABASE_ANON_KEY"] ?? "";
+  const url = process.env["SUPABASE_URL"] ?? process.env["VITE_SUPABASE_URL"] ?? "";
   return createClient<Database>(url, key, {
     auth: { persistSession: false, autoRefreshToken: false },
     global: {
@@ -36,14 +39,14 @@ export const toProduct = (row: any): Product => ({
   name: row.name,
   category: row.category,
   price: Number(row.price),
-  promoPrice: row.promo_price ? Number(row.promo_price) : row.promotional_price ? Number(row.promotional_price) : undefined,
-  shopeePrice: row.shopee_price ? Number(row.shopee_price) : undefined,
-  imageUrl: row.image_url || "",
+  promoPrice: row.promo_price === null || row.promo_price === undefined ? undefined : Number(row.promo_price),
+  shopeePrice: row.shopee_price === null || row.shopee_price === undefined ? undefined : Number(row.shopee_price),
+  imageUrl: row.image_url,
   shopeeUrl: row.shopee_url ?? undefined,
-  variations: Array.isArray(row.variations) && row.variations.length > 0 ? row.variations : undefined,
+  variations: Array.isArray(row.variations) && row.variations.length ? row.variations : undefined,
   description: row.description ?? undefined,
   isActive: Boolean(row.is_active),
-  isPromo: Boolean(row.is_promo || (row.promotional_price && row.promotional_price > 0)),
+  isPromo: Boolean(row.is_promo),
   isNew: Boolean(row.is_new),
 });
 
@@ -52,7 +55,6 @@ export const toProductRow = (p: Omit<Product, "id">) => ({
   category: p.category,
   price: p.price,
   promo_price: p.promoPrice ?? null,
-  promotional_price: p.promoPrice ?? null,
   shopee_price: p.shopeePrice ?? null,
   image_url: p.imageUrl,
   shopee_url: p.shopeeUrl ?? null,
@@ -63,86 +65,94 @@ export const toProductRow = (p: Omit<Product, "id">) => ({
   is_new: p.isNew,
 });
 
-export const toConfig = (row: any): StoreConfig => {
-  if (!row) {
-    return {
-      name: "La Casa Store",
-      tagline: "Catálogos Digitais & Decoração Premium",
-      whatsappNumber: "5532999999999",
-      shopeeStoreUrl: "https://shopee.com.br",
-      logoUrl: "/logo.png",
-    };
-  }
-  return {
-    name: row.store_name || row.name || "La Casa Store",
-    tagline: row.tagline || "Catálogos Digitais & Decoração Premium",
-    whatsappNumber: row.whatsapp || row.whatsapp_number || "5532999999999",
-    shopeeStoreUrl: row.shopee_store_url || "https://shopee.com.br",
-    logoUrl: row.logo_url || "/logo.png",
-  };
-};
+export const toConfig = (row: any): StoreConfig => ({
+  name: row?.store_name ?? row?.name ?? "La Casa Store",
+  tagline: row?.tagline ?? "Catálogos Digitais & Decoração Premium para o Seu Lar",
+  whatsappNumber: row?.whatsapp ?? row?.whatsapp_number ?? "5532999999999",
+  shopeeStoreUrl: row?.shopee_store_url ?? "https://shopee.com.br",
+  logoUrl: row?.logo_url ?? "/logo.png",
+});
 
-/* ---------- Gestão de Criptografia e PIN Seguro ---------- */
+/* ---------- PIN + admin session ---------- */
 
 const encoder = new TextEncoder();
 const toHex = (buf: ArrayBuffer) =>
   Array.from(new Uint8Array(buf), (b) => b.toString(16).padStart(2, "0")).join("");
 
-function timingSafeEqual(a: string, b: string) {
-  if (a.length !== b.length) return false;
-  let diff = 0;
-  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
-  return diff === 0;
+async function hashPin(pin: string, saltHex: string): Promise<string> {
+  const saltBytes = new Uint8Array(saltHex.match(/.{1,2}/g)?.map((byte) => parseInt(byte, 16)) ?? []);
+  const pinBytes = encoder.encode(pin);
+  const combined = new Uint8Array(saltBytes.length + pinBytes.length);
+  combined.set(saltBytes);
+  combined.set(pinBytes, saltBytes.length);
+  const digest = await crypto.subtle.digest("SHA-256", combined);
+  return toHex(digest);
 }
 
-async function hashPin(pin: string, salt: string) {
-  const key = await crypto.subtle.importKey("raw", encoder.encode(pin), "PBKDF2", false, ["deriveBits"]);
-  const bits = await crypto.subtle.deriveBits(
-    { name: "PBKDF2", hash: "SHA-256", salt: encoder.encode(salt), iterations: 100_000 },
-    key,
-    256,
-  );
-  return toHex(bits);
+function randomSalt(): string {
+  const bytes = new Uint8Array(16);
+  crypto.getRandomValues(bytes);
+  return toHex(bytes.buffer);
 }
 
-async function sign(payload: string) {
-  const secret = process.env["SUPABASE_SERVICE_ROLE_KEY"] || "lacasa-store-master-secret-key-2026";
+async function signToken(payload: string, secret: string): Promise<string> {
   const key = await crypto.subtle.importKey(
     "raw",
-    encoder.encode(`catalog-admin:${secret}`),
+    encoder.encode(secret),
     { name: "HMAC", hash: "SHA-256" },
     false,
     ["sign"],
   );
-  return toHex(await crypto.subtle.sign("HMAC", key, encoder.encode(payload)));
+  const signature = await crypto.subtle.sign("HMAC", key, encoder.encode(payload));
+  return `${btoa(payload)}.${toHex(signature)}`;
 }
 
-async function loadAccess() {
-  const { data, error } = await supabaseAdmin.from("admin_access" as any).select("*").eq("id", true).maybeSingle();
-  if (error) {
-    return { id: true, pin_hash: null, pin_salt: null, failed_attempts: 0, locked_until: null };
+async function verifyToken(token: string, secret: string): Promise<boolean> {
+  const [b64, signatureHex] = token.split(".");
+  if (!b64 || !signatureHex) return false;
+  try {
+    const payload = atob(b64);
+    const [tag, expStr] = payload.split(":");
+    if (tag !== "admin" || !expStr) return false;
+    const exp = Number(expStr);
+    if (!Number.isFinite(exp) || Date.now() > exp) return false;
+
+    const key = await crypto.subtle.importKey(
+      "raw",
+      encoder.encode(secret),
+      { name: "HMAC", hash: "SHA-256" },
+      false,
+      ["verify"],
+    );
+    const expectedSigBytes = new Uint8Array(signatureHex.match(/.{1,2}/g)?.map((b) => parseInt(b, 16)) ?? []);
+    return crypto.subtle.verify("HMAC", key, expectedSigBytes, encoder.encode(payload));
+  } catch {
+    return false;
   }
-  return data ?? { id: true, pin_hash: null, pin_salt: null, failed_attempts: 0, locked_until: null };
 }
 
-async function issueToken(pinHash: string | null) {
-  const exp = Date.now() + SESSION_HOURS * 3_600_000;
-  return `${exp}.${await sign(`${exp}.${pinHash ?? "default"}`)}`;
+async function getAdminAccessRow() {
+  const { data, error } = await supabaseAdmin.from("admin_access" as any).select("*").eq("id", true).maybeSingle();
+  if (error || !data) {
+    throw new Error("Tabela admin_access não acessível. Execute a migração SQL.");
+  }
+  return data as {
+    pin_hash: string | null;
+    pin_salt: string | null;
+    failed_attempts: number;
+    locked_until: string | null;
+  };
+}
+
+async function getAdminSecret(): Promise<string> {
+  const row = await getAdminAccessRow();
+  return (row.pin_hash ?? "") + (row.pin_salt ?? "fallback-salt-lacasa");
 }
 
 export async function requireAdmin(token: string) {
-  const [expRaw, signature] = token.split(".");
-  const exp = Number(expRaw);
-  if (!expRaw || !signature || !Number.isFinite(exp) || exp < Date.now()) throw new AdminAuthError();
-  const access = await loadAccess();
-  const expected = await sign(`${exp}.${access.pin_hash ?? "default"}`);
-  if (!timingSafeEqual(signature, expected)) throw new AdminAuthError();
-  return supabaseAdmin;
-}
-
-async function pinMatches(pin: string, access: Awaited<ReturnType<typeof loadAccess>>) {
-  if (!access.pin_hash || !access.pin_salt) return timingSafeEqual(pin, DEFAULT_ADMIN_PIN);
-  return timingSafeEqual(await hashPin(pin, access.pin_salt), access.pin_hash);
+  const secret = await getAdminSecret();
+  const valid = await verifyToken(token, secret);
+  if (!valid) throw new AdminAuthError();
 }
 
 export type LoginResult =
@@ -151,37 +161,62 @@ export type LoginResult =
   | { ok: false; reason: "locked"; minutes: number };
 
 export async function loginWithPin(pin: string): Promise<LoginResult> {
-  const access = await loadAccess();
-  const lockedUntil = access.locked_until ? new Date(access.locked_until).getTime() : 0;
-  if (lockedUntil > Date.now()) {
-    return { ok: false, reason: "locked", minutes: Math.ceil((lockedUntil - Date.now()) / 60_000) };
+  const row = await getAdminAccessRow();
+  const now = Date.now();
+
+  if (row.locked_until && new Date(row.locked_until).getTime() > now) {
+    const minutes = Math.ceil((new Date(row.locked_until).getTime() - now) / 60_000);
+    return { ok: false, reason: "locked", minutes };
   }
-  if (await pinMatches(pin, access)) {
+
+  let pinHash = row.pin_hash;
+  let pinSalt = row.pin_salt;
+
+  if (!pinHash || !pinSalt) {
+    pinSalt = randomSalt();
+    pinHash = await hashPin(DEFAULT_ADMIN_PIN, pinSalt);
+    await supabaseAdmin
+      .from("admin_access" as any)
+      .update({ pin_hash: pinHash, pin_salt: pinSalt })
+      .eq("id", true);
+  }
+
+  const computed = await hashPin(pin, pinSalt);
+  if (computed === pinHash) {
     await supabaseAdmin.from("admin_access" as any).update({ failed_attempts: 0, locked_until: null }).eq("id", true);
-    return { ok: true, token: await issueToken(access.pin_hash) };
+    const exp = now + SESSION_HOURS * 3600 * 1000;
+    const token = await signToken(`admin:${exp}`, pinHash + pinSalt);
+    return { ok: true, token };
   }
-  const attempts = (lockedUntil ? 0 : access.failed_attempts) + 1;
-  const lock = attempts >= MAX_ATTEMPTS;
+
+  const failed = row.failed_attempts + 1;
+  const locked = failed >= MAX_ATTEMPTS;
+  const lockedUntil = locked ? new Date(now + LOCK_MINUTES * 60_000).toISOString() : null;
+
   await supabaseAdmin
     .from("admin_access" as any)
-    .update({
-      failed_attempts: lock ? 0 : attempts,
-      locked_until: lock ? new Date(Date.now() + LOCK_MINUTES * 60_000).toISOString() : null,
-    })
+    .update({ failed_attempts: locked ? 0 : failed, locked_until: lockedUntil })
     .eq("id", true);
-  return lock
-    ? { ok: false, reason: "locked", minutes: LOCK_MINUTES }
-    : { ok: false, reason: "invalid", attemptsLeft: MAX_ATTEMPTS - attempts };
+
+  if (locked) return { ok: false, reason: "locked", minutes: LOCK_MINUTES };
+  return { ok: false, reason: "invalid", attemptsLeft: MAX_ATTEMPTS - failed };
 }
 
-export async function changePin(currentPin: string, newPin: string): Promise<{ ok: true; token: string } | { ok: false }> {
-  const access = await loadAccess();
-  if (!(await pinMatches(currentPin, access))) return { ok: false };
-  const salt = toHex(crypto.getRandomValues(new Uint8Array(16)).buffer);
+export async function changePin(
+  currentPin: string,
+  newPin: string,
+): Promise<{ ok: true; token: string } | { ok: false }> {
+  const login = await loginWithPin(currentPin);
+  if (!login.ok) return { ok: false };
+
+  const salt = randomSalt();
   const hash = await hashPin(newPin, salt);
-  const { error } = await supabaseAdmin
+  await supabaseAdmin
     .from("admin_access" as any)
-    .upsert({ id: true, pin_hash: hash, pin_salt: salt, failed_attempts: 0, locked_until: null });
-  if (error) throw new Error("Não foi possível alterar o PIN.");
-  return { ok: true, token: await issueToken(hash) };
+    .update({ pin_hash: hash, pin_salt: salt, failed_attempts: 0, locked_until: null })
+    .eq("id", true);
+
+  const exp = Date.now() + SESSION_HOURS * 3600 * 1000;
+  const token = await signToken(`admin:${exp}`, hash + salt);
+  return { ok: true, token };
 }

@@ -14,7 +14,7 @@ export function StoreHeader() {
 
   const copyLink = async () => {
     const ok = await copyText(catalogUrl());
-    if (ok) toast.success("Link do catálogo copiado!");
+    if (ok) toast.success("Link do catálogo copiado!", { description: "Cole no WhatsApp ou nas redes sociais." });
     else toast.error("Não foi possível copiar o link.");
   };
 
@@ -28,75 +28,80 @@ export function StoreHeader() {
       <div className="mx-auto flex max-w-7xl flex-col gap-3 px-4 py-3 sm:px-6 lg:flex-row lg:items-center lg:justify-between">
         <div className="flex items-center justify-between gap-3">
           <Link to="/" className="flex min-w-0 items-center gap-3">
-            <span className="relative flex size-11 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-[#00C875]/40 bg-[#002619] shadow-glow">
-              <img src="/logo.png" alt={config.name} className="size-8 object-contain" />
+            <span className="relative flex size-11 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-gradient-to-br from-[#00C875] to-[#002619] text-[#020906] shadow-[0_0_15px_rgba(0,200,117,0.3)] ring-1 ring-[#00C875]/40">
+              {safeUrl(config.logoUrl) ? (
+                <ProductImage src={config.logoUrl ?? "/logo.png"} alt={`Logotipo ${config.name}`} className="size-full" />
+              ) : (
+                <Store className="size-5 text-white" aria-hidden />
+              )}
             </span>
             <span className="min-w-0">
-              <span className="block truncate text-base font-extrabold tracking-tight text-white sm:text-lg">
+              <span className="block truncate text-base font-extrabold tracking-tight font-sora text-white sm:text-lg">
                 {config.name}
               </span>
               <span className="block truncate text-xs text-[#94A3B8]">{config.tagline}</span>
             </span>
           </Link>
-
           <div className="flex shrink-0 items-center gap-2 lg:hidden">
-            <Button
-              type="button"
-              onClick={() => setCartOpen(true)}
-              className="relative flex items-center gap-1.5 rounded-xl bg-[#00C875] text-[#020906] font-bold shadow-glow"
-            >
-              <ShoppingCart className="size-4" />
-              <span>{cartCount}</span>
-            </Button>
-            <Link to="/admin">
-              <Button variant="outline" size="icon" className="rounded-xl border-[#1F3529] bg-[#002619] text-[#94A3B8]">
-                <Settings className="size-4" />
-              </Button>
-            </Link>
+            <CartButton count={cartCount} onClick={() => setCartOpen(true)} />
+            <AdminButton />
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="no-scrollbar -mx-4 flex items-center gap-2 overflow-x-auto px-4 sm:mx-0 sm:px-0">
+          <Button variant="outline" size="sm" onClick={copyLink} className="shrink-0 border-[#1F3529] bg-[#002619] hover:bg-[#003824] text-white">
+            <Link2 aria-hidden className="mr-1.5 size-4 text-[#00C875]" /> Copiar link
+          </Button>
+          <Button variant="outline" size="sm" onClick={share} className="shrink-0 border-[#1F3529] bg-[#002619] hover:bg-[#003824] text-white">
+            <Share2 aria-hidden className="mr-1.5 size-4 text-[#00B8C8]" /> Compartilhar
+          </Button>
           {shopeeStore && (
-            <a
-              href={shopeeStore}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="flex items-center gap-1.5 rounded-xl border border-[#D69A00]/40 bg-[#D69A00]/10 px-3.5 py-2 text-xs font-bold text-[#D69A00] transition-colors hover:bg-[#D69A00]/20"
-            >
-              <ShoppingBag className="size-4" /> Loja Shopee
-            </a>
-          )}
-          <Button
-            type="button"
-            variant="outline"
-            onClick={copyLink}
-            className="hidden sm:flex items-center gap-1.5 rounded-xl border-[#1F3529] bg-[#002619] text-xs font-bold text-white hover:border-[#00C875]"
-          >
-            <Link2 className="size-4" /> Copiar Link
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            onClick={share}
-            className="flex items-center gap-1.5 rounded-xl border-[#1F3529] bg-[#002619] text-xs font-bold text-white hover:border-[#00C875]"
-          >
-            <Share2 className="size-4" /> Compartilhar
-          </Button>
-          <Button
-            type="button"
-            onClick={() => setCartOpen(true)}
-            className="hidden lg:flex items-center gap-2 rounded-xl bg-[#00C875] font-bold text-[#020906] hover:bg-[#00C875]/90 shadow-glow"
-          >
-            <ShoppingCart className="size-4" /> Carrinho ({cartCount})
-          </Button>
-          <Link to="/admin" className="hidden lg:block">
-            <Button variant="outline" size="icon" className="rounded-xl border-[#1F3529] bg-[#002619] text-[#94A3B8] hover:text-white hover:border-[#00C875]">
-              <Settings className="size-4" />
+            <Button asChild size="sm" className="shrink-0 bg-[#EE4D2D] hover:bg-[#D73211] text-white font-bold">
+              <a href={shopeeStore} target="_blank" rel="noopener noreferrer">
+                <ShoppingBag aria-hidden className="mr-1.5 size-4" /> Loja na Shopee
+              </a>
             </Button>
-          </Link>
+          )}
+          <div className="hidden items-center gap-2 lg:flex">
+            <CartButton count={cartCount} onClick={() => setCartOpen(true)} />
+            <AdminButton />
+          </div>
         </div>
       </div>
     </header>
+  );
+}
+
+function CartButton({ count, onClick }: { count: number; onClick: () => void }) {
+  return (
+    <Button
+      variant="secondary"
+      size="sm"
+      onClick={onClick}
+      className="relative shrink-0 border border-[#1F3529] bg-[#002619] hover:bg-[#003824] text-white"
+      aria-label={`Abrir carrinho, ${count} ${count === 1 ? "item" : "itens"}`}
+    >
+      <ShoppingCart aria-hidden className="mr-1.5 size-4 text-[#00C875]" />
+      <span className="hidden sm:inline">Carrinho</span>
+      <span
+        className={
+          "ml-1.5 flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-[11px] font-bold tabular-nums " +
+          (count > 0 ? "bg-[#00C875] text-[#020906]" : "bg-[#020906] text-[#94A3B8] border border-[#1F3529]")
+        }
+      >
+        {count}
+      </span>
+    </Button>
+  );
+}
+
+function AdminButton() {
+  return (
+    <Button asChild variant="ghost" size="sm" className="shrink-0 text-[#94A3B8] hover:text-white hover:bg-[#002619]">
+      <Link to="/admin" aria-label="Painel administrativo">
+        <Settings aria-hidden className="mr-1.5 size-4" />
+        <span className="hidden sm:inline">Painel</span>
+      </Link>
+    </Button>
   );
 }

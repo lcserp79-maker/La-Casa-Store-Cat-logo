@@ -1,6 +1,7 @@
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { toast } from "sonner";
 import { adminLogin } from "@/lib/catalog/catalog.functions";
 import * as logic from "@/lib/catalog/logic";
 import { catalogQueryOptions } from "@/lib/catalog/queries";
@@ -48,48 +49,34 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
     return () => window.removeEventListener("storage", onStorage);
   }, []);
 
+  useEffect(() => {
+    if (ready) saveCart(storedCart);
+  }, [ready, storedCart]);
+
+  const cart = useMemo(() => logic.reconcileCart(storedCart, data?.products ?? []), [storedCart, data]);
+
+  const addToCart = useCallback((product: Product, variation?: string) => {
+    setStoredCart((prev) => logic.addItem(prev, product, variation));
+    toast.success("Adicionado ao carrinho", {
+      description: variation ? `${product.name} · ${variation}` : product.name,
+      action: { label: "Ver carrinho", onClick: () => setCartOpen(true) },
+    });
+  }, []);
+
+  const changeQuantity = useCallback((id: string, delta: number) => {
+    setStoredCart((prev) => logic.changeQuantity(prev, id, delta));
+  }, []);
+
+  const removeFromCart = useCallback((id: string) => {
+    setStoredCart((prev) => logic.removeItem(prev, id));
+  }, []);
+
+  const clearCart = useCallback(() => setStoredCart([]), []);
+
   const setAdminToken = useCallback((token: string | null) => {
     setAdminTokenState(token);
     saveAdminToken(token);
   }, []);
-
-  const updateCart = useCallback((next: CartItem[]) => {
-    setStoredCart(next);
-    saveCart(next);
-  }, []);
-
-  const products = data.products;
-  const config = data.config;
-
-  const cart = useMemo(() => {
-    if (!ready) return [];
-    return logic.reconcileCart(storedCart, products);
-  }, [ready, storedCart, products]);
-
-  const addToCart = useCallback(
-    (product: Product, variation?: string) => {
-      updateCart(logic.addItem(storedCart, product, variation));
-    },
-    [storedCart, updateCart],
-  );
-
-  const changeQuantity = useCallback(
-    (id: string, delta: number) => {
-      updateCart(logic.changeQuantity(storedCart, id, delta));
-    },
-    [storedCart, updateCart],
-  );
-
-  const removeFromCart = useCallback(
-    (id: string) => {
-      updateCart(logic.removeItem(storedCart, id));
-    },
-    [storedCart, updateCart],
-  );
-
-  const clearCart = useCallback(() => {
-    updateCart([]);
-  }, [updateCart]);
 
   const unlockAdmin = useCallback(
     async (pin: string): Promise<UnlockResult> => {
@@ -100,21 +87,33 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
           return { ok: true };
         }
         if (result.reason === "locked") {
-          return { ok: false, message: `Muitas tentativas. Bloqueado por ${result.minutes} minuto(s).` };
+          return {
+            ok: false,
+            message: `Muitas tentativas. Tente novamente em ${result.minutes} ${result.minutes === 1 ? "minuto" : "minutos"}.`,
+          };
         }
-        return { ok: false, message: `PIN incorreto. Restam ${result.attemptsLeft} tentativa(s).` };
+        return {
+          ok: false,
+          message: `PIN incorreto. ${result.attemptsLeft === 1 ? "Resta 1 tentativa" : `Restam ${result.attemptsLeft} tentativas`}.`,
+        };
       } catch {
-        return { ok: false, message: "Não foi possível validar o PIN." };
+        return { ok: false, message: "Não foi possível verificar o PIN. Confira sua conexão." };
       }
     },
     [login, setAdminToken],
   );
 
-  const value = useMemo(
+  const value = useMemo<CatalogContextValue>(
     () => ({
       ready,
-      products,
-      config,
+      products: data?.products ?? [],
+      config: data?.config ?? {
+        name: "La Casa Store",
+        tagline: "Catálogos Digitais & Decoração Premium para o Seu Lar",
+        whatsappNumber: "5532999999999",
+        shopeeStoreUrl: "https://shopee.com.br",
+        logoUrl: "/logo.png",
+      },
       cart,
       cartCount: logic.cartCount(cart),
       cartTotal: logic.cartTotal(cart),
@@ -128,20 +127,7 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
       setAdminToken,
       unlockAdmin,
     }),
-    [
-      ready,
-      products,
-      config,
-      cart,
-      cartOpen,
-      addToCart,
-      changeQuantity,
-      removeFromCart,
-      clearCart,
-      adminToken,
-      setAdminToken,
-      unlockAdmin,
-    ],
+    [ready, data, cart, cartOpen, addToCart, changeQuantity, removeFromCart, clearCart, adminToken, setAdminToken, unlockAdmin],
   );
 
   return <CatalogContext.Provider value={value}>{children}</CatalogContext.Provider>;
@@ -149,6 +135,6 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
 
 export function useCatalog() {
   const ctx = useContext(CatalogContext);
-  if (!ctx) throw new Error("useCatalog deve ser usado dentro de CatalogProvider");
+  if (!ctx) throw new Error("useCatalog must be used inside CatalogProvider");
   return ctx;
 }

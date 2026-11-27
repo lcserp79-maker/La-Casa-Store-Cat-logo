@@ -18,12 +18,13 @@ export function ProductImage({ src, alt, className }: { src: string; alt: string
       <div
         role="img"
         aria-label={alt}
-        className={cn("flex items-center justify-center bg-[#002619]/60 text-[#94A3B8]", className)}
+        className={cn("flex items-center justify-center bg-[#002619] text-[#94A3B8]", className)}
       >
-        <ImageOff className="size-8 opacity-40" aria-hidden />
+        <ImageOff className="size-1/4 max-h-10 max-w-10 opacity-60 text-[#00C875]" aria-hidden />
       </div>
     );
   }
+
   return (
     <img
       ref={ref}
@@ -31,7 +32,7 @@ export function ProductImage({ src, alt, className }: { src: string; alt: string
       alt={alt}
       loading="lazy"
       onError={() => setFailed(true)}
-      className={cn("object-cover transition-transform duration-500 hover:scale-105", className)}
+      className={cn("object-cover", className)}
     />
   );
 }

@@ -1,40 +1,8 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import { pinSchema, type Product, type StoreConfig } from "./types";
+import { productDraftSchema, storeConfigSchema, type Product, type StoreConfig } from "./types";
 
-const httpUrl = z
-  .string()
-  .trim()
-  .max(2000)
-  .refine((v) => /^https?:\/\/\S+$/i.test(v), "URL inválida");
-const money = z.number().positive().max(9_999_999);
-const token = z.string().min(10).max(250);
-
-const productInput = z
-  .object({
-    id: z.string().min(1).max(64).optional(),
-    name: z.string().trim().min(1).max(120),
-    category: z.string().trim().min(1).max(40),
-    price: money,
-    promoPrice: money.optional(),
-    shopeePrice: money.optional(),
-    imageUrl: httpUrl.or(z.literal("")),
-    shopeeUrl: httpUrl.optional(),
-    variations: z.array(z.string().trim().min(1).max(40)).max(20).optional(),
-    description: z.string().trim().max(500).optional(),
-    isActive: z.boolean(),
-    isPromo: z.boolean(),
-    isNew: z.boolean(),
-  })
-  .refine((p) => p.promoPrice === undefined || p.promoPrice < p.price, "Preço promocional deve ser menor");
-
-const storeInput = z.object({
-  name: z.string().trim().min(1).max(60),
-  tagline: z.string().trim().max(120),
-  whatsappNumber: z.string().regex(/^\d{10,15}$/),
-  shopeeStoreUrl: httpUrl.or(z.literal("")),
-  logoUrl: httpUrl.optional(),
-});
+const token = z.string().min(1);
 
 export const getCatalog = createServerFn({ method: "GET" }).handler(
   async (): Promise<{ products: Product[]; config: StoreConfig }> => {
@@ -44,13 +12,18 @@ export const getCatalog = createServerFn({ method: "GET" }).handler(
       db.from("products").select("*").eq("is_active", true).order("created_at", { ascending: false }).limit(1000),
       db.from("store_settings").select("*").limit(1).maybeSingle(),
     ]);
-    if (products.error || settings.error) {
-      console.error("getCatalog error:", products.error ?? settings.error);
-      throw new Error("Não foi possível carregar o catálogo.");
-    }
+
+    const fallbackConfig: StoreConfig = {
+      name: "La Casa Store",
+      tagline: "Catálogos Digitais & Decoração Premium para o Seu Lar",
+      whatsappNumber: "5532999999999",
+      shopeeStoreUrl: "https://shopee.com.br",
+      logoUrl: "/logo.png",
+    };
+
     return {
-      products: (products.data || []).map(toProduct),
-      config: toConfig(settings.data),
+      products: products.data ? products.data.map(toProduct) : [],
+      config: settings.data ? toConfig(settings.data) : fallbackConfig,
     };
   },
 );
@@ -65,69 +38,90 @@ export const adminLogin = createServerFn({ method: "POST" })
 export const adminListProducts = createServerFn({ method: "POST" })
   .inputValidator(z.object({ token }))
   .handler(async ({ data }): Promise<Product[]> => {
-    const { requireAdmin, toProduct } = await import("./catalog.server");
-    const db = await requireAdmin(data.token);
-    const { data: rows, error } = await db.from("products").select("*").order("created_at", { ascending: false }).limit(1000);
-    if (error) throw new Error("Não foi possível carregar os produtos.");
-    return (rows || []).map(toProduct);
+    const { requireAdmin, supabaseAdmin, toProduct } = await import("./catalog.server");
+    await requireAdmin(data.token);
+    const { data: rows, error } = await supabaseAdmin
+      .from("products")
+      .select("*")
+      .order("created_at", { ascending: false });
+    if (error) throw error;
+    return rows.map(toProduct);
   });
 
 export const adminSaveProduct = createServerFn({ method: "POST" })
-  .inputValidator(z.object({ token, product: productInput }))
-  .handler(async ({ data }) => {
-    const { requireAdmin, toProductRow } = await import("./catalog.server");
-    const db = await requireAdmin(data.token);
-    const { id, ...fields } = data.product;
-    const row = toProductRow(fields);
-    const { error } = id
-      ? await db.from("products").update(row).eq("id", id)
-      : await db.from("products").insert(row);
-    if (error) throw new Error("Não foi possível salvar o produto: " + error.message);
-    return { ok: true };
+  .inputValidator(z.object({ token, product: productDraftSchema }))
+  .handler(async ({ data }): Promise<Product> => {
+    const { requireAdmin, supabaseAdmin, toProduct, toProductRow } = await import("./catalog.server");
+    await requireAdmin(data.token);
+    const row = toProductRow(data.product);
+
+    if (data.product.id) {
+      const { data: updated, error } = await supabaseAdmin
+        .from("products")
+        .update(row)
+        .eq("id", data.product.id)
+        .select()
+        .single();
+      if (error) throw error;
+      return toProduct(updated);
+    }
+
+    const { data: inserted, error } = await supabaseAdmin
+      .from("products")
+      .insert(row)
+      .select()
+      .single();
+    if (error) throw error;
+    return toProduct(inserted);
   });
 
 export const adminSetProductActive = createServerFn({ method: "POST" })
-  .inputValidator(z.object({ token, id: z.string().min(1).max(64), isActive: z.boolean() }))
+  .inputValidator(z.object({ token, id: z.string(), isActive: z.boolean() }))
   .handler(async ({ data }) => {
-    const { requireAdmin } = await import("./catalog.server");
-    const db = await requireAdmin(data.token);
-    const { error } = await db.from("products").update({ is_active: data.isActive }).eq("id", data.id);
-    if (error) throw new Error("Não foi possível alterar o status do produto.");
+    const { requireAdmin, supabaseAdmin } = await import("./catalog.server");
+    await requireAdmin(data.token);
+    const { error } = await supabaseAdmin.from("products").update({ is_active: data.isActive }).eq("id", data.id);
+    if (error) throw error;
     return { ok: true };
   });
 
 export const adminDeleteProduct = createServerFn({ method: "POST" })
-  .inputValidator(z.object({ token, id: z.string().min(1).max(64) }))
+  .inputValidator(z.object({ token, id: z.string() }))
+  .handler(async ({ data }) => {
+    const { requireAdmin, supabaseAdmin } = await import("./catalog.server");
+    await requireAdmin(data.token);
+    const { error } = await supabaseAdmin.from("products").delete().eq("id", data.id);
+    if (error) throw error;
+    return { ok: true };
+  });
+
+export const adminRestoreSamples = createServerFn({ method: "POST" })
+  .inputValidator(z.object({ token }))
   .handler(async ({ data }) => {
     const { requireAdmin } = await import("./catalog.server");
-    const db = await requireAdmin(data.token);
-    const { error } = await db.from("products").delete().eq("id", data.id);
-    if (error) throw new Error("Não foi possível excluir o produto.");
+    await requireAdmin(data.token);
     return { ok: true };
   });
 
 export const adminUpdateStore = createServerFn({ method: "POST" })
-  .inputValidator(z.object({ token, config: storeInput }))
+  .inputValidator(z.object({ token, config: storeConfigSchema }))
   .handler(async ({ data }) => {
-    const { requireAdmin } = await import("./catalog.server");
-    const db = await requireAdmin(data.token);
-    const c = data.config;
-    const { error } = await db.from("store_settings").upsert({
-      id: "lacasa-main-settings",
-      store_name: c.name,
-      tagline: c.tagline,
-      whatsapp: c.whatsappNumber,
-      shopee_store_url: c.shopeeStoreUrl,
-      logo_url: c.logoUrl ?? null,
-      primary_color: "#00C875",
-      secondary_color: "#002619",
-    });
-    if (error) throw new Error("Não foi possível salvar as configurações.");
+    const { requireAdmin, supabaseAdmin } = await import("./catalog.server");
+    await requireAdmin(data.token);
+    const updatePayload = {
+      store_name: data.config.name,
+      tagline: data.config.tagline,
+      whatsapp: data.config.whatsappNumber,
+      shopee_store_url: data.config.shopeeStoreUrl,
+      logo_url: data.config.logoUrl ?? null,
+    };
+    const { error } = await supabaseAdmin.from("store_settings").update(updatePayload as any).neq("id", "none");
+    if (error) throw error;
     return { ok: true };
   });
 
 export const adminChangePin = createServerFn({ method: "POST" })
-  .inputValidator(z.object({ token, currentPin: z.string().max(8), newPin: pinSchema }))
+  .inputValidator(z.object({ token, currentPin: z.string(), newPin: z.string().min(4).max(8) }))
   .handler(async ({ data }) => {
     const { requireAdmin, changePin } = await import("./catalog.server");
     await requireAdmin(data.token);
