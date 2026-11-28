@@ -4,8 +4,6 @@ import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import type { Database } from "@/integrations/supabase/types";
 import { DEFAULT_ADMIN_PIN, type Product, type StoreConfig } from "./types";
 
-type ProductRow = Database["public"]["Tables"]["products"]["Row"];
-
 const MAX_ATTEMPTS = 5;
 const LOCK_MINUTES = 5;
 const SESSION_HOURS = 12;
